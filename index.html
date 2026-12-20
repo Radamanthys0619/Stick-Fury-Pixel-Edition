@@ -420,9 +420,9 @@ const G = {
 };
 window.G = G; // para experimentar desde la consola
 // Reloaded: separate local preferences; no changes to online protocol.
-const FXCFG = { cinematic: true, numbers: true, seconds: 99, rounds: 2, dummy: 0, refill: true };
+const FXCFG = { cinematic: true, numbers: true, seconds: 99, rounds: 2, dummy: 0, refill: true, sharp: true }; // sharp: gráficos nítidos (false = pixel clásico)
 try { const q = JSON.parse(localStorage.getItem('sticksfury-reloaded') || '{}');
-  for (const k of ['cinematic','numbers','refill']) if (typeof q[k] === 'boolean') FXCFG[k] = q[k];
+  for (const k of ['cinematic','numbers','refill','sharp']) if (typeof q[k] === 'boolean') FXCFG[k] = q[k];
   if ([60,99,120].includes(q.seconds)) FXCFG.seconds=q.seconds;
   if ([1,2,3].includes(q.rounds)) FXCFG.rounds=q.rounds;
   if ([0,1,2].includes(q.dummy)) FXCFG.dummy=q.dummy;
@@ -3028,6 +3028,7 @@ function MENU() {
     opt('SOUND',Sfx.muted?'OFF':'ON','Master audio',()=>Sfx.muted=!Sfx.muted),
     opt('MUSIC',G.musicOff?'OFF':'ON','Arena soundtrack',()=>{G.musicOff=!G.musicOff;try{localStorage.setItem('sticksfury-music',G.musicOff?'off':'on');}catch(e){}}),
     opt('CONTROLLER 1',G.padSwap?'P2':'P1','Local gamepad assignment',()=>G.padSwap=!G.padSwap),
+    opt('PIXEL LOOK',FXCFG.sharp?'SHARP':'CLASSIC','Sharp detail or chunky retro pixels',()=>FXCFG.sharp=!FXCFG.sharp),
     {label:'BACK',desc:'Return to fight menu',act:()=>{G.menuPage='main';G.menu=5;}}
   ];
   return [
@@ -4211,17 +4212,22 @@ function outfit(piece,id){
   con.putImageData(image,0,0);
   return piece.second=img;
 }
-const [stamp,ink]=mkC(496,496);
+const PIX_MAX = 3; // nitidez de los luchadores: hasta el triple de píxeles por lado (1 = pixel original)
+const [stamp,ink]=mkC(496*PIX_MAX,496*PIX_MAX);
+function pixRes(s){ // cuántas veces más píxeles usar: lo que la pantalla puede mostrar, máximo el triple
+  if(!FXCFG.sharp) return 1; // PIXEL LOOK: CLASSIC
+  const d=Math.abs(ctx.getTransform().a); return clamp(Math.ceil(d*s/1.35*4)/4,1,PIX_MAX); // d = píxeles de pantalla por unidad del juego (con zoom)
+}
 function paintRig(F,J,mode=''){
   const id=F.c.boss?8:F.ch, art=PIX[id],s=F.sc,f=F.f;
   const dead=F.state==='dead',rolling=F.state==='roll',tumbling=dead||rolling||F.state==='down'||F.state==='knock'||F.state==='getup';
   const dir=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
   const rot=dir(J.hip,J.neck)+Math.PI/2;
   const shift=(p,x,y=0,r=rot)=>[p[0]+s*(x*f*Math.cos(r)-y*Math.sin(r)),p[1]+s*(x*f*Math.sin(r)+y*Math.cos(r))];
-  const A=J.hip,scale=1.35/s;
-  ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,496,496);
+  const RES=pixRes(s),A=J.hip,scale=1.35*RES/s,C=248*PIX_MAX,R=Math.ceil((F.weapon?246:170)*RES);
+  ink.setTransform(1,0,0,1,0,0);ink.clearRect(C-R-2,C-R-2,2*R+4,2*R+4); // solo la parte que se usa
   ink.imageSmoothingEnabled=true;ink.imageSmoothingQuality='low';
-  ink.setTransform(scale,0,0,scale,248-A[0]*scale,248-A[1]*scale);
+  ink.setTransform(scale,0,0,scale,C-A[0]*scale,C-A[1]*scale);
   function put(part,a,r,kx,ky=kx){
     ink.save();ink.translate(...a);ink.rotate(r);ink.scale(kx*f,ky);ink.drawImage((F.altSkin&&!F.shadow)||F.boss?.p2?outfit(part,id):part.c,part.x,part.y);ink.restore();
   }
@@ -4265,11 +4271,10 @@ function paintRig(F,J,mode=''){
   if(mode==='clone'||F.flash>0||F.boss?.p2){
     ink.globalCompositeOperation='source-atop';
     ink.fillStyle=mode==='clone'?'rgba(81,28,171,.6)':F.flash>0?'rgba(255,245,222,.65)':'rgba(255,201,77,.22)';
-    ink.fillRect(0,0,496,496);ink.globalCompositeOperation='source-over';
+    ink.fillRect(C-R,C-R,2*R,2*R);ink.globalCompositeOperation='source-over';
   }
-  ctx.save();ctx.imageSmoothingEnabled=false;
-  const r=F.weapon?246:170;
-  ctx.drawImage(stamp,248-r,248-r,r*2,r*2,A[0]-r/scale,A[1]-r/scale,2*r/scale,2*r/scale);
+  ctx.save();ctx.imageSmoothingEnabled=RES>1;ctx.imageSmoothingQuality='high'; // con más detalle: se dibuja suave, sin dientes
+  ctx.drawImage(stamp,C-R,C-R,R*2,R*2,A[0]-R/scale,A[1]-R/scale,2*R/scale,2*R/scale);
   ctx.restore();
 }
 function drawDannyCape(F,J){
@@ -4314,6 +4319,7 @@ function keyHint(x, y, text, color) {
 
 const [scenery,skyInk]=mkC(640,360);
 function drawSky(si=G.stage,amb=true){
+ if(FXCFG.sharp){paintSky(si,amb);return;} // PIXEL LOOK: SHARP = el fondo se pinta directo en la pantalla, con todo su detalle
  const main=ctx;
  ctx=skyInk;ctx.save();ctx.scale(.5,.5);
  try{paintSky(si,amb)}finally{ctx.restore();ctx=main;}
@@ -4782,7 +4788,7 @@ function drawTitle(){
 
     ctx.fillStyle='rgba(5,9,18,.83)';ctx.fillRect(0,260,W,460);
     uiText('SETTINGS',50,289,21,'#fff',800);uiText('Saved on this device  •  local rules do not alter Arcade or online',50,311,13,'#a8bad0');
-    items.forEach((it,i)=>{const col=i%2,row=Math.floor(i/2),x=48+col*596,y=325+row*65,w=580,h=56,sel=G.menu===i;uiPanel(x,y,w,h,sel);if(sel){ctx.fillStyle='#ffb45b';ctx.fillRect(x,y+9,4,h-18);}uiText(it.label,x+16,y+22,16,'#edf4ff',800);uiText(it.desc,x+16,y+42,12,'#9eafc4');if(it.value)uiText('‹  '+it.value+'  ›',x+w-16,y+32,15,sel?'#ffd08c':'#b9d9e5',800,'right');G.hits.push({x,y,w,h,fn:()=>{G.menu=i;it.act(1);Sfx.ui('confirm');}});});
+    items.forEach((it,i)=>{const col=i%2,row=Math.floor(i/2),cmp=items.length>10,x=48+col*596,y=325+row*(cmp?55:65),w=580,h=cmp?49:56,sel=G.menu===i;uiPanel(x,y,w,h,sel);if(sel){ctx.fillStyle='#ffb45b';ctx.fillRect(x,y+9,4,h-18);}uiText(it.label,x+16,y+(cmp?20:22),16,'#edf4ff',800);uiText(it.desc,x+16,y+(cmp?38:42),12,'#9eafc4');if(it.value)uiText('‹  '+it.value+'  ›',x+w-16,y+(cmp?29:32),15,sel?'#ffd08c':'#b9d9e5',800,'right');G.hits.push({x,y,w,h,fn:()=>{G.menu=i;it.act(1);Sfx.ui('confirm');}});});
     uiText('↑ ↓ Select   •   ← → Change   •   Enter Confirm   •   Esc Back',W/2,693,14,'#aebbd0',600,'center');
   }else{
     titleShowcase();
