@@ -2597,8 +2597,7 @@ let arcBest = 0;
 try { arcBest = +localStorage.getItem('sticksfury-arcade-best') || 0; } catch (e) { /* sin memoria */ }
 const fname = F => F.dname || F.c.name;
 const charOf = ch => ch === BOSS_CH ? DANNY : CHARS[ch]; // el objeto de datos de cualquier luchador, Danny incluido
-let dannyUnlocked = false; // ¿ya venciste a Danny en el Arcade? Entonces es un luchador más
-try { dannyUnlocked = localStorage.getItem('sticksfury-danny') === '1'; } catch (e) { /* sin memoria */ }
+let dannyUnlocked = true; // Danny se puede elegir desde el principio (antes había que vencerlo en el Arcade)
 // ----- RANKING DEL ARCADE (local + mundial opcional) -----
 const RANK_CFG = { url: '', key: '' }; // pega aquí la URL y la clave "anon" de tu proyecto de Supabase para activar el ranking mundial (pasos en el README)
 let rankCache = null, worldRank = null, worldRankState = '';
@@ -4819,7 +4818,7 @@ function drawTitle(){
 let CARDS = [], CARD_CH = []; // las tarjetas visibles y a qué luchador corresponde cada una
 function selList() { // los luchadores elegibles en esta pantalla
   const base = CHARS.map((c, i) => i);
-  return G.mode !== 'online' && dannyUnlocked ? [...base, BOSS_CH] : base;
+  return dannyUnlocked ? [...base, BOSS_CH] : base; // Danny también en ONLINE
 }
 function buildCards() {
   CARD_CH = selList();
@@ -4968,7 +4967,7 @@ function render() {
      y dibuja la "foto" del juego que el anfitrión le manda 60 veces por segundo.
    - Los dos aparatos se conectan directo (WebRTC) con la librería PeerJS;
      su servidor gratis solo sirve para encontrarse con el código. */
-const NET_VER = 'sf-online-4';                 // los dos deben tener la misma versión
+const NET_VER = 'sf-online-5';                 // los dos deben tener la misma versión
 const CODECH = 'ABCDEFGHJKLNPQRSTUVWXYZ23456789'; // sin letras que se confunden (I, O, M, 0, 1)
 const NBITS = ['left', 'right', 'up', 'down', 'atk', 'thr', 'pl', 'ph', 'fin', 'dashMove', 'crouch'];
 const netEl = document.getElementById('net'), nmsg = document.getElementById('nmsg'), ncode = document.getElementById('ncode');
@@ -5160,7 +5159,7 @@ function netMsg(m) { // llegó un mensaje del otro aparato
       NET.active = true; NET.last = performance.now(); clearTimeout(NET.timer); clearInterval(NET.waitT); NET.rec = []; NET.lastH = -1;
       G.mode = 'online'; G.sel = [0, 1]; goSelect(); netSendSel(); toast('Connected! Pick your fighter.');
       break;
-    case 'sel': { const o = 1 - NET.me; G.sel[o] = clamp(m.sel | 0, 0, CHARS.length - 1); G.ready[o] = !!m.ready; break; }
+    case 'sel': { const o = 1 - NET.me; G.sel[o] = clamp(m.sel | 0, 0, BOSS_CH); G.ready[o] = !!m.ready; break; }
     case 'in': if (NET.host) { NET.rin.h = m.h | 0; NET.rin.p |= m.p | 0; NET.rinT = performance.now(); } break;
     case 'start': if (!NET.host) guestStart(m.chars, m.stage); break;
     case 'stg': // el anfitrión está escogiendo el escenario
@@ -5191,8 +5190,9 @@ function netOvItems(again) {
 function netSelectStep() { // cada uno elige su luchador en su aparato
   const me = NET.me, h = G.mIn, before = G.sel[me] + ':' + G.ready[me];
   if (!G.ready[me]) {
-    if (h.left) { G.sel[me] = (G.sel[me] + CHARS.length - 1) % CHARS.length; Sfx.ui('select'); }
-    if (h.right) { G.sel[me] = (G.sel[me] + 1) % CHARS.length; Sfx.ui('select'); }
+    const N = selList().length; // 8 luchadores + Danny
+    if (h.left) { G.sel[me] = (G.sel[me] + N - 1) % N; Sfx.ui('select'); }
+    if (h.right) { G.sel[me] = (G.sel[me] + 1) % N; Sfx.ui('select'); }
     if (h.ok) { G.ready[me] = true; Sfx.ui('confirm'); }
     else if (h.pause) { netLeave(); return; }
   } else if (h.back) G.ready[me] = false;
@@ -5253,7 +5253,7 @@ function applySnap(s, ev) { // el invitado copia la foto y repite los efectos
 }
 function guestStart(chars, stage) {
   G.stage = clamp(stage | 0, 0, STAGES.length - 1);
-  const [c1, c2] = chars.map(c => clamp(c | 0, 0, CHARS.length - 1));
+  const [c1, c2] = chars.map(c => clamp(c | 0, 0, BOSS_CH));
   G.scene = 'fight'; G.overlay = null; G.demo = false; G.chars = [c1, c2];
   G.f = [new Fighter(0, c1, false), new Fighter(1, c2, c1 === c2)];
   G.round = 1; G.parts = []; G.projs = []; G.fx = []; G.items = []; G.bld = []; G.ann = null; G.cine = null; G.koWinner = G.koLoser = null; clearStains();
